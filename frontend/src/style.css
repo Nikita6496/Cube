@@ -1,0 +1,29 @@
+@import url('/styles.css');
+
+[v-cloak] {
+    display: none;
+}
+
+#app {
+    min-height: 100vh;
+}
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+img {
+    max-width: 100%;
+}

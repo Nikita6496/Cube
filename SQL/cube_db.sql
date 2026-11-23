@@ -2,7 +2,7 @@ CREATE DATABASE IF NOT EXISTS cube_db
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE cube_db;
 
--- Админы (для будущей админ-панели)
+-- Пользователи административной панели
 CREATE TABLE users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,

@@ -1,15 +1,18 @@
 const express = require("express");
-const path = require("path");
+require("dotenv").config();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const db = require("./db");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || "cube_super_secret_key_2026";
+const JWT_SECRET = process.env.JWT_SECRET;
+
+if (!JWT_SECRET) {
+    throw new Error("Не задан JWT_SECRET. Добавьте секретный ключ в файл .env.");
+}
 
 app.use(express.json());
-app.use(express.static(__dirname));
 
 // ==========================================
 // MIDDLEWARE: Проверка JWT и Ролей
@@ -39,25 +42,18 @@ function authorizeRole(role) {
 }
 
 // ==========================================
-// ОТДАЧА СТРАНИЦ
-// ==========================================
-app.get("/admin", (req, res) => {
-    res.sendFile(path.join(__dirname, "admin.html"));
-});
-
-// ==========================================
 // ВИТРИНА
 // ==========================================
 app.get("/entertainments", (req, res) => {
     db.query("SELECT * FROM entertainments WHERE is_active = 1 ORDER BY id", (err, results) => {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) return res.status(500).json({ message: "Ошибка сервера" });
         res.json(results);
     });
 });
 
 app.get("/halls", (req, res) => {
     db.query("SELECT * FROM halls WHERE is_active = 1 ORDER BY id", (err, results) => {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) return res.status(500).json({ message: "Ошибка сервера" });
         res.json(results);
     });
 });
@@ -69,7 +65,7 @@ app.post("/bookings", (req, res) => {
         if (!b[k]) return res.status(400).json({ error: `Поле "${k}" обязательно` });
     }
     db.query("SELECT id FROM clients WHERE phone = ? LIMIT 1", [b.phone], (err, rows) => {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) return res.status(500).json({ message: "Ошибка сервера" });
         const createBooking = (clientId) => {
             const sql = `INSERT INTO bookings (client_id, hall_id, booking_date, start_time, end_time, guests_count, event_type, interests, comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
             db.query(sql, [clientId, b.hall_id || null, b.booking_date, b.start_time, b.end_time, parseInt(b.guests_count), b.event_type, b.interests, b.comment || null], (err2, result) => {
@@ -100,7 +96,6 @@ app.post("/api/login", (req, res) => {
         const match = await bcrypt.compare(password, user.password);
         if (!match) return res.status(400).json({ message: "Неверный пароль" });
 
-        // Обязательно передаем role в токен!
         const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: "8h" });
         res.json({ message: "Авторизация успешна", token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
     });
