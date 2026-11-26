@@ -45,7 +45,7 @@ function authorizeRole(role) {
 // ВИТРИНА
 // ==========================================
 app.get("/entertainments", (req, res) => {
-    db.query("SELECT * FROM entertainments WHERE is_active = 1 ORDER BY id", (err, results) => {
+    db.query("SELECT * FROM entertainments ORDER BY id", (err, results) => {
         if (err) return res.status(500).json({ message: "Ошибка сервера" });
         res.json(results);
     });

@@ -1,9 +1,8 @@
 <template>
     <section class="catalog" id="catalog">
         <h2 class="catalog__title">Наши развлечения</h2>
-
         <p class="catalog__subtitle">
-            ☕  Безлимитный кофе, чай и какао — включены в стоимость визита
+            ☕ Безлимитный кофе, чай и какао — включены в стоимость визита
         </p>
 
         <div v-if="loading" class="catalog__grid">
@@ -12,83 +11,69 @@
 
         <div v-else-if="error" class="catalog__grid">
             <p class="catalog__grid-state">{{ error }}</p>
-            <button class="catalog__card-button" @click="loadEntertainments">
+            <button class="catalog__card-button catalog__retry" @click="loadEntertainments">
                 Повторить загрузку
             </button>
         </div>
 
-        <div v-else-if="!entertainments.length" class="catalog__grid">
-            <p class="catalog__grid-state">Пока нет доступных развлечений.</p>
-        </div>
+        <template v-else>
+            <ItemStats :items="entertainments" />
 
-        <div v-else class="catalog__grid">
-            <article
-                v-for="item in entertainments"
-                :key="item.id"
-                class="catalog__card"
-            >
-                <img
-                    :src="getImage(item.image_url)"
-                    :alt="item.name"
-                    class="catalog__card-image"
-                    @click="openGallery(item)"
-                >
+            <div class="catalog-filters" aria-label="Фильтры каталога развлечений">
+                <label class="catalog-filters__field">
+                    <span>Категория</span>
+                    <select v-model="selectedCategory">
+                        <option value="Все">Все категории</option>
+                        <option v-for="category in categories" :key="category" :value="category">
+                            {{ category }}
+                        </option>
+                    </select>
+                </label>
 
-                <div class="catalog__card-content">
-                    <h3 class="catalog__card-title">
-                        {{ item.name }}
-                    </h3>
+                <label class="catalog-filters__field">
+                    <span>Статус</span>
+                    <select v-model="selectedStatus">
+                        <option value="all">Все статусы</option>
+                        <option value="active">Только активные</option>
+                        <option value="inactive">Только неактивные</option>
+                    </select>
+                </label>
 
-                    <div class="catalog__card-price">
-                        {{ formatPrice(item.price) }}
-                    </div>
+                <label class="catalog-filters__field">
+                    <span>Сортировка</span>
+                    <select v-model="sortBy">
+                        <option value="name">По названию</option>
+                        <option value="price">Сначала дешевле</option>
+                        <option value="quantity">По количеству</option>
+                    </select>
+                </label>
+            </div>
 
-                    <p class="catalog__card-text">
-                        <span class="catalog__card-description">
-                            {{ item.description || 'Описание пока не добавлено.' }}
-                        </span>
-                    </p>
+            <EntertainmentList
+                :items="entertainments"
+                :category="selectedCategory"
+                :status="selectedStatus"
+                :sort-by="sortBy"
+                @select="openGallery"
+            />
+        </template>
 
-                    <button
-                        class="catalog__card-button"
-                        @click="openGallery(item)"
-                    >
-                        Подробнее
-                    </button>
-                </div>
-            </article>
-        </div>
-
-        <div
-            v-if="selectedItem"
-            class="modal modal--open"
-            @click.self="closeGallery"
-        >
+        <div v-if="selectedItem" class="modal modal--open" @click.self="closeGallery">
             <div class="modal__window">
-                <button
-                    class="modal__close"
-                    @click="closeGallery"
-                    aria-label="Закрыть"
-                >
+                <button class="modal__close" @click="closeGallery" aria-label="Закрыть">
                     &times;
                 </button>
-
                 <div class="modal__content">
-                    <h2>{{ selectedItem.name }}</h2>
-
-                    <img
-                        :src="getImage(selectedItem.image_url)"
-                        :alt="selectedItem.name"
-                        class="gallery-main"
-                    >
-
-                    <p>
-                        {{ selectedItem.description || 'Описание пока не добавлено.' }}
+                    <h2>{{ selectedItem.title }}</h2>
+                    <img :src="selectedItem.image" :alt="selectedItem.title" class="gallery-main">
+                    <p>{{ selectedItem.description || 'Описание пока не добавлено.' }}</p>
+                    <p><strong>Стоимость:</strong> {{ formatPrice(selectedItem.price) }}</p>
+                    <p v-if="selectedItem.quantityAvailable !== null">
+                        <strong>Доступно:</strong> {{ selectedItem.quantityAvailable }} шт.
                     </p>
-
                     <p>
-                        <strong>Стоимость:</strong>
-                        {{ formatPrice(selectedItem.price) }}
+                        <strong>Статус:</strong>
+                        {{ selectedItem.isActive ? 'Активно' : 'Неактивно' }}
                     </p>
                 </div>
             </div>
@@ -97,14 +82,24 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { entertainmentService } from '../../services/entertainmentService';
+import { normalizeEntertainment } from '../../data/data';
+import EntertainmentList from './EntertainmentList.vue';
+import ItemStats from './ItemStats.vue';
 
 const entertainments = ref([]);
 const selectedItem = ref(null);
-
 const loading = ref(true);
 const error = ref('');
+const selectedCategory = ref('Все');
+const selectedStatus = ref('all');
+const sortBy = ref('name');
+
+const categories = computed(() =>
+    [...new Set(entertainments.value.map((item) => item.category).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'ru'))
+);
 
 async function loadEntertainments() {
     loading.value = true;
@@ -112,10 +107,8 @@ async function loadEntertainments() {
 
     try {
         const response = await entertainmentService.getAll();
-
-        entertainments.value = Array.isArray(response)
-            ? response
-            : [];
+        entertainments.value = (Array.isArray(response) ? response : [])
+            .map(normalizeEntertainment);
     } catch (err) {
         error.value = err.message || 'Не удалось загрузить развлечения.';
     } finally {
@@ -123,27 +116,9 @@ async function loadEntertainments() {
     }
 }
 
-function getImage(imageUrl) {
-    if (!imageUrl) {
-        return '/images/hero-bg.jpg';
-    }
-
-    if (
-        imageUrl.startsWith('http://') ||
-        imageUrl.startsWith('https://') ||
-        imageUrl.startsWith('/')
-    ) {
-        return imageUrl;
-    }
-
-    return `/${imageUrl.replace(/^\/+/, '')}`;
-}
-
 function formatPrice(price) {
     const value = Number(price) || 0;
-    return value > 0
-        ? `${value} ₽`
-        : 'Включено';
+    return value > 0 ? `${value} ₽` : 'Включено';
 }
 
 function openGallery(item) {
@@ -157,9 +132,7 @@ function closeGallery() {
 }
 
 function handleEscape(event) {
-    if (event.key === 'Escape') {
-        closeGallery();
-    }
+    if (event.key === 'Escape') closeGallery();
 }
 
 onMounted(() => {
