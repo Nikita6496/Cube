@@ -964,8 +964,8 @@ body.light-theme .footer {
     line-height: 1.6;
     text-align: center;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 }
 
 .catalog__card-button {
@@ -1737,14 +1737,52 @@ body.light-theme .footer {
     }
 }
 
-
-/* Исправление контраста выпадающих списков в тёмной и светлой темах. */
-.catalog-filters__field select option {
-    color: var(--text-main);
-    background-color: var(--bg-card);
+/* Практическая №14: описание в карточке действительно раскрывается.
+   Текстовый фрагмент задаётся в компоненте, поэтому CSS не обрезает
+   полное описание повторно после нажатия «Подробнее». */
+.catalog .catalog__card-text {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    text-overflow: clip;
 }
 
-.catalog-filters__field select option:checked {
-    color: #ffffff;
-    background-color: var(--accent);
+.catalog .catalog__card-text--expanded {
+    display: block;
+    overflow: visible;
+    padding: 10px 12px;
+    border-left: 2px solid var(--accent-light);
+    border-radius: 0 6px 6px 0;
+    background: rgba(138, 43, 226, 0.08);
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+}
+
+.catalog .catalog__card-button--details {
+    cursor: pointer;
+}
+
+/* Финальное переопределение геометрии описания: раньше старое правило
+   оставляло ему фиксированную высоту 68px, из-за чего длинный текст
+   не увеличивал высоту карточки даже после снятия line-clamp. */
+.catalog .catalog__card-text {
+    display: block;
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0 0 14px;
+    overflow: visible;
+    line-height: 1.55;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+}
+
+.catalog .catalog__card-text--expanded {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 10px 12px;
 }

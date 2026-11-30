@@ -25,7 +25,7 @@
                 class="catalog__card-text"
                 :class="{ 'catalog__card-text--expanded': isExpanded }"
             >
-                {{ item.description || 'Описание пока не добавлено.' }}
+                {{ displayedDescription }}
             </p>
 
             <p v-if="item.quantityAvailable !== null" class="catalog__card-quantity">
@@ -39,12 +39,13 @@
                 />
 
                 <button
+                    v-if="hasMoreDescription"
                     type="button"
                     class="catalog__card-button catalog__card-button--details"
                     :aria-expanded="isExpanded"
-                    @click="isExpanded = !isExpanded"
+                    @click="toggleDescription"
                 >
-                    {{ isExpanded ? 'Скрыть' : 'Подробнее' }}
+                    {{ isExpanded ? 'Свернуть' : 'Подробнее' }}
                 </button>
             </div>
         </div>
@@ -52,10 +53,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import FavoriteButton from './FavoriteButton.vue';
 
-defineProps({
+const props = defineProps({
     item: {
         type: Object,
         required: true
@@ -68,10 +69,48 @@ defineProps({
 
 defineEmits(['select', 'toggle-favorite']);
 
+// В свернутом виде показываем короткий фрагмент описания.
+// Так кнопка «Подробнее» заметно раскрывает текст даже тогда,
+// когда исходное описание помещается в три строки карточки.
+const PREVIEW_LENGTH = 52;
 const isExpanded = ref(false);
+
+const fullDescription = computed(() =>
+    String(props.item.description || 'Описание пока не добавлено.').trim()
+);
+
+const hasMoreDescription = computed(() =>
+    fullDescription.value.length > PREVIEW_LENGTH
+);
+
+const displayedDescription = computed(() => {
+    if (isExpanded.value || !hasMoreDescription.value) {
+        return fullDescription.value;
+    }
+
+    const preview = fullDescription.value.slice(0, PREVIEW_LENGTH);
+    const lastSpace = preview.lastIndexOf(' ');
+    const cleanPreview = lastSpace > PREVIEW_LENGTH * 0.6
+        ? preview.slice(0, lastSpace)
+        : preview;
+
+    return `${cleanPreview.trimEnd()}…`;
+});
+
+function toggleDescription() {
+    isExpanded.value = !isExpanded.value;
+}
 
 function formatPrice(price) {
     const value = Number(price) || 0;
     return value > 0 ? `${value} ₽` : 'Включено';
 }
+
+// При переключении карточки на другой элемент не оставляем описание раскрытым.
+watch(
+    () => props.item.id,
+    () => {
+        isExpanded.value = false;
+    }
+);
 </script>
