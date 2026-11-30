@@ -9,30 +9,36 @@
                 v-for="item in processedItems"
                 :key="item.id"
                 :item="item"
+                :is-favorite="favoriteIds.includes(item.id)"
                 @select="$emit('select', $event)"
+                @toggle-favorite="$emit('toggle-favorite', $event)"
             />
 
             <p v-if="processedItems.length === 0" class="catalog__grid-state">
-                По выбранным условиям ничего не найдено.
+                {{ emptyMessage }}
             </p>
         </div>
     </div>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import EntertainmentCard from './EntertainmentCard.vue';
 
 const props = defineProps({
     items: { type: Array, required: true },
     category: { type: String, default: 'Все' },
     status: { type: String, default: 'all' },
-    sortBy: { type: String, default: 'name' }
+    sortBy: { type: String, default: 'name' },
+    search: { type: String, default: '' },
+    favoriteIds: { type: Array, default: () => [] }
 });
 
-defineEmits(['select']);
+const emit = defineEmits(['select', 'toggle-favorite', 'visible-count-change']);
 
 const processedItems = computed(() => {
+    const normalizedSearch = props.search.trim().toLocaleLowerCase('ru');
+
     const filtered = props.items.filter((item) => {
         const matchesCategory =
             props.category === 'Все' || item.category === props.category;
@@ -42,10 +48,25 @@ const processedItems = computed(() => {
             (props.status === 'active' && item.isActive) ||
             (props.status === 'inactive' && !item.isActive);
 
-        return matchesCategory && matchesStatus;
+        const matchesSearch = String(item.title || '')
+            .toLocaleLowerCase('ru')
+            .includes(normalizedSearch);
+
+        return matchesCategory && matchesStatus && matchesSearch;
     });
 
     return filtered.sort((a, b) => {
+        if (props.sortBy === 'favorite') {
+            const aIsFavorite = props.favoriteIds.includes(a.id);
+            const bIsFavorite = props.favoriteIds.includes(b.id);
+
+            if (aIsFavorite !== bIsFavorite) {
+                return Number(bIsFavorite) - Number(aIsFavorite);
+            }
+
+            return String(a.title).localeCompare(String(b.title), 'ru');
+        }
+
         if (props.sortBy === 'price') {
             return Number(a.price) - Number(b.price);
         }
@@ -55,4 +76,16 @@ const processedItems = computed(() => {
         return String(a.title).localeCompare(String(b.title), 'ru');
     });
 });
+
+const emptyMessage = computed(() => {
+    return props.search.trim()
+        ? 'По вашему запросу ничего не найдено. Попробуйте изменить поисковую фразу или фильтры.'
+        : 'По выбранным условиям ничего не найдено.';
+});
+
+watch(
+    () => processedItems.value.length,
+    (count) => emit('visible-count-change', count),
+    { immediate: true }
+);
 </script>

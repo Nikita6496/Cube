@@ -17,9 +17,24 @@
         </div>
 
         <template v-else>
-            <ItemStats :items="entertainments" />
+            <ItemStats
+                :total-items="entertainments.length"
+                :visible-items="visibleItemsCount"
+                :categories-count="categories.length"
+                :favorite-items="favoriteIds.length"
+            />
 
             <div class="catalog-filters" aria-label="Фильтры каталога развлечений">
+                <label class="catalog-filters__field catalog-filters__field--search">
+                    <span>Поиск по названию</span>
+                    <input
+                        v-model="searchQuery"
+                        type="search"
+                        placeholder="Например, настольные игры"
+                        aria-label="Поиск развлечений по названию"
+                    >
+                </label>
+
                 <label class="catalog-filters__field">
                     <span>Категория</span>
                     <select v-model="selectedCategory">
@@ -45,6 +60,7 @@
                         <option value="name">По названию</option>
                         <option value="price">Сначала дешевле</option>
                         <option value="quantity">По количеству</option>
+                        <option value="favorite">Сначала избранное</option>
                     </select>
                 </label>
             </div>
@@ -54,7 +70,11 @@
                 :category="selectedCategory"
                 :status="selectedStatus"
                 :sort-by="sortBy"
+                :search="searchQuery"
+                :favorite-ids="favoriteIds"
                 @select="openGallery"
+                @toggle-favorite="toggleFavorite"
+                @visible-count-change="updateVisibleItemsCount"
             />
         </template>
 
@@ -95,6 +115,9 @@ const error = ref('');
 const selectedCategory = ref('Все');
 const selectedStatus = ref('all');
 const sortBy = ref('name');
+const searchQuery = ref('');
+const favoriteIds = ref([]);
+const visibleItemsCount = ref(0);
 
 const categories = computed(() =>
     [...new Set(entertainments.value.map((item) => item.category).filter(Boolean))]
@@ -113,6 +136,20 @@ async function loadEntertainments() {
         error.value = err.message || 'Не удалось загрузить развлечения.';
     } finally {
         loading.value = false;
+    }
+}
+
+function updateVisibleItemsCount(count) {
+    visibleItemsCount.value = count;
+}
+
+function toggleFavorite(itemId) {
+    const index = favoriteIds.value.indexOf(itemId);
+
+    if (index === -1) {
+        favoriteIds.value = [...favoriteIds.value, itemId];
+    } else {
+        favoriteIds.value = favoriteIds.value.filter((id) => id !== itemId);
     }
 }
 

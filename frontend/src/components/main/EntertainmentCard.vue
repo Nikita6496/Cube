@@ -20,29 +20,55 @@
 
             <h3 class="catalog__card-title">{{ item.title }}</h3>
             <div class="catalog__card-price">{{ formatPrice(item.price) }}</div>
-            <p class="catalog__card-text">
+
+            <p
+                class="catalog__card-text"
+                :class="{ 'catalog__card-text--expanded': isExpanded }"
+            >
                 {{ item.description || 'Описание пока не добавлено.' }}
             </p>
+
             <p v-if="item.quantityAvailable !== null" class="catalog__card-quantity">
                 Доступно: {{ item.quantityAvailable }} шт.
             </p>
 
-            <button class="catalog__card-button" @click="$emit('select', item)">
-                Подробнее
-            </button>
+            <div class="catalog__card-actions">
+                <FavoriteButton
+                    :is-favorite="isFavorite"
+                    @toggle="$emit('toggle-favorite', item.id)"
+                />
+
+                <button
+                    type="button"
+                    class="catalog__card-button catalog__card-button--details"
+                    :aria-expanded="isExpanded"
+                    @click="isExpanded = !isExpanded"
+                >
+                    {{ isExpanded ? 'Скрыть' : 'Подробнее' }}
+                </button>
+            </div>
         </div>
     </article>
 </template>
 
 <script setup>
+import { ref } from 'vue';
+import FavoriteButton from './FavoriteButton.vue';
+
 defineProps({
     item: {
         type: Object,
         required: true
+    },
+    isFavorite: {
+        type: Boolean,
+        default: false
     }
 });
 
-defineEmits(['select']);
+defineEmits(['select', 'toggle-favorite']);
+
+const isExpanded = ref(false);
 
 function formatPrice(price) {
     const value = Number(price) || 0;
