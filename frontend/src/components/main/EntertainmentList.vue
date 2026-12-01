@@ -9,7 +9,7 @@
                 v-for="item in processedItems"
                 :key="item.id"
                 :item="item"
-                :is-favorite="favoriteIds.includes(item.id)"
+                :is-favorite="isFavorite(item.id)"
                 @select="$emit('select', $event)"
                 @toggle-favorite="$emit('toggle-favorite', $event)"
             />
@@ -36,6 +36,12 @@ const props = defineProps({
 
 const emit = defineEmits(['select', 'toggle-favorite', 'visible-count-change']);
 
+// API может вернуть ID числом, а localStorage хранит его строкой.
+// Сравниваем в одном формате, чтобы сердечки не сбрасывались из-за типа ID.
+function isFavorite(itemId) {
+    return props.favoriteIds.some((id) => String(id) === String(itemId));
+}
+
 const processedItems = computed(() => {
     const normalizedSearch = props.search.trim().toLocaleLowerCase('ru');
 
@@ -57,8 +63,8 @@ const processedItems = computed(() => {
 
     return filtered.sort((a, b) => {
         if (props.sortBy === 'favorite') {
-            const aIsFavorite = props.favoriteIds.includes(a.id);
-            const bIsFavorite = props.favoriteIds.includes(b.id);
+            const aIsFavorite = isFavorite(a.id);
+            const bIsFavorite = isFavorite(b.id);
 
             if (aIsFavorite !== bIsFavorite) {
                 return Number(bIsFavorite) - Number(aIsFavorite);

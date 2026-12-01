@@ -35,7 +35,10 @@
                     >
                 </label>
 
-                <label class="catalog-filters__field">
+                <label
+                    class="catalog-filters__field"
+                    :class="{ 'catalog-filters__field--selected': selectedCategory !== 'Все' }"
+                >
                     <span>Категория</span>
                     <select v-model="selectedCategory">
                         <option value="Все">Все категории</option>
@@ -105,6 +108,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { entertainmentService } from '../../services/entertainmentService';
 import { normalizeEntertainment } from '../../data/data';
+import { favoriteService } from '../../services/favoriteService';
 import EntertainmentList from './EntertainmentList.vue';
 import ItemStats from './ItemStats.vue';
 
@@ -116,7 +120,8 @@ const selectedCategory = ref('Все');
 const selectedStatus = ref('all');
 const sortBy = ref('name');
 const searchQuery = ref('');
-const favoriteIds = ref([]);
+// Избранное загружается из localStorage при создании каталога.
+const favoriteIds = ref(favoriteService.getFavorites());
 const visibleItemsCount = ref(0);
 
 const categories = computed(() =>
@@ -144,13 +149,18 @@ function updateVisibleItemsCount(count) {
 }
 
 function toggleFavorite(itemId) {
-    const index = favoriteIds.value.indexOf(itemId);
+    const normalizedId = String(itemId ?? '').trim();
 
-    if (index === -1) {
-        favoriteIds.value = [...favoriteIds.value, itemId];
-    } else {
-        favoriteIds.value = favoriteIds.value.filter((id) => id !== itemId);
-    }
+    if (!normalizedId) return;
+
+    const isAlreadyFavorite = favoriteIds.value.includes(normalizedId);
+
+    favoriteIds.value = isAlreadyFavorite
+        ? favoriteIds.value.filter((id) => id !== normalizedId)
+        : [...favoriteIds.value, normalizedId];
+
+    // Состояние Vue обновляется сразу, а сервис сохраняет его между посещениями.
+    favoriteService.saveFavorites(favoriteIds.value);
 }
 
 function formatPrice(price) {

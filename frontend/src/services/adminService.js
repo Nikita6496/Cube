@@ -1,8 +1,31 @@
 import { api } from './api';
 
 const adminService = {
-    getBookings() {
-        return api.get('/api/admin/bookings');
+    getBookings(params = {}) {
+        const query = new URLSearchParams();
+        if (params.status && params.status !== 'all') query.set('status', params.status);
+        if (params.search) query.set('search', params.search);
+        const suffix = query.toString();
+        return api.get(`/api/admin/bookings${suffix ? `?${suffix}` : ''}`);
+    },
+
+    getBooking(id) {
+        return api.get(`/api/admin/bookings/${id}`);
+    },
+
+    updateBooking(id, data) {
+        return api.put(`/api/admin/bookings/${id}`, data);
+    },
+
+    updateBookingStatus(id, status, adminComment = '') {
+        return api.patch(`/api/admin/bookings/${id}/status`, {
+            status,
+            admin_comment: adminComment
+        });
+    },
+
+    deleteBooking(id) {
+        return api.delete(`/api/admin/bookings/${id}`);
     },
 
     getHalls() {

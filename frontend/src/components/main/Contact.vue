@@ -122,7 +122,9 @@
                                 :min="today"
                                 v-model="form.booking_date"
                                 required
+                                @change="validateField('booking_date')"
                             >
+                            <small v-if="errors.booking_date" class="field-error">{{ errors.booking_date }}</small>
                         </div>
 
                         <div class="form-group">
@@ -132,6 +134,7 @@
                                 class="form-input"
                                 v-model="form.start_time"
                                 required
+                                @change="validateField('start_time')"
                             >
 
                             <input
@@ -140,6 +143,7 @@
                                 class="form-input"
                                 v-model="form.end_time"
                                 required
+                                @change="validateField('end_time')"
                             >
                         </div>
                     </fieldset>
@@ -156,7 +160,9 @@
                             min="1"
                             v-model.number="form.guests_count"
                             required
+                            @input="validateField('guests_count')"
                         >
+                        <small v-if="errors.guests_count" class="field-error">{{ errors.guests_count }}</small>
                     </fieldset>
 
                     <fieldset class="form-fieldset">
@@ -206,16 +212,23 @@
                                 placeholder="Ваше имя"
                                 v-model="form.name"
                                 required
+                                @input="validateField('name')"
                             >
 
                             <input
                                 type="tel"
                                 name="phone"
-                                class="form-input" placeholder="Номер телефона"
+                                class="form-input"
+                                placeholder="+7 (___) ___-__-__"
                                 v-model="form.phone"
+                                maxlength="18"
+                                autocomplete="tel"
                                 required
+                                @input="handlePhoneInput"
                             >
                         </div>
+                        <small v-if="errors.name" class="field-error">{{ errors.name }}</small>
+                        <small v-if="errors.phone" class="field-error">{{ errors.phone }}</small>
 
                         <div class="form-group">
                             <input
@@ -224,7 +237,24 @@
                                 class="form-input"
                                 placeholder="Email (необязательно)"
                                 v-model="form.email"
+                                @input="validateField('email')"
                             >
+                        </div>
+                        <small v-if="errors.email" class="field-error">{{ errors.email }}</small>
+
+                        <div class="form-group">
+                            <label class="form-label" for="booking-comment">
+                                Комментарий или пожелания (необязательно)
+                            </label>
+                            <textarea
+                                id="booking-comment"
+                                name="comment"
+                                class="form-input"
+                                rows="3"
+                                maxlength="2000"
+                                placeholder="Например: нужен проектор, хотим украсить зал или есть дополнительные пожелания"
+                                v-model="form.comment"
+                            ></textarea>
                         </div>
                     </fieldset>
 
@@ -257,6 +287,7 @@ const halls = ref([]);
 const hallsLoading = ref(false);
 const hallsError = ref('');
 const submitError = ref('');
+const errors = ref({});
 
 const today = getToday();
 
@@ -270,7 +301,8 @@ const form = reactive({
     hall_id: '',
     name: '',
     phone: '',
-    email: ''
+    email: '',
+    comment: ''
 });
 
 function getToday() {
@@ -307,6 +339,7 @@ async function loadHalls() {
 function openForm() {
     isModalOpen.value = true;
     submitError.value = '';
+    errors.value = {};
     document.body.style.overflow = 'hidden';
 
     if (!halls.value.length && !hallsLoading.value) {
@@ -334,37 +367,59 @@ function resetForm() {
     form.name = '';
     form.phone = '';
     form.email = '';
+    form.comment = '';
+    errors.value = {};
+}
+
+function handlePhoneInput(event) {
+    const digits = event.target.value.replace(/\D/g, '').slice(0, 11);
+    let normalized = digits;
+    if (digits.startsWith('8')) normalized = `7${digits.slice(1)}`;
+    if (digits && !normalized.startsWith('7')) normalized = `7${normalized}`;
+    const local = normalized.slice(1, 11);
+    let formatted = normalized.startsWith('7') ? '+7' : '';
+    if (local.length) formatted += ` (${local.slice(0, 3)}`;
+    if (local.length >= 4) formatted += `) ${local.slice(3, 6)}`;
+    if (local.length >= 7) formatted += `-${local.slice(6, 8)}`;
+    if (local.length >= 9) formatted += `-${local.slice(8, 10)}`;
+    form.phone = formatted;
+    event.target.value = formatted;
+    validateField('phone');
+}
+
+function validateField(field) {
+    const value = form[field];
+    const next = { ...errors.value };
+    if (field === 'name') {
+        if (String(value || '').trim().length < 2) next.name = 'Введите имя (не менее 2 символов).';
+        else delete next.name;
+    } else if (field === 'phone') {
+        if (String(value || '').replace(/\D/g, '').length !== 11) next.phone = 'Введите номер полностью.';
+        else delete next.phone;
+    } else if (field === 'email') {
+        if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) next.email = 'Проверьте правильность email.';
+        else delete next.email;
+    } else if (field === 'booking_date') {
+        if (!value || value < today) next.booking_date = 'Выберите сегодняшнюю или будущую дату.';
+        else delete next.booking_date;
+    } else if (field === 'start_time' || field === 'end_time') {
+        if (form.start_time && form.end_time && form.start_time >= form.end_time) next.end_time = 'Время окончания должно быть позже времени начала.';
+        else { delete next.start_time; delete next.end_time; }
+    } else if (field === 'guests_count') {
+        if (!Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 50) next.guests_count = 'Укажите от 1 до 50 гостей.';
+        else delete next.guests_count;
+    }
+    errors.value = next;
 }
 
 async function handleSubmit() {
     submitError.value = '';
 
-    if (
-        !form.name.trim() ||
-        !form.phone.trim() ||
-        !form.booking_date ||
-        !form.start_time ||
-        !form.end_time ||
-        !form.guests_count ||
-        form.guests_count < 1
-    ) {
-        submitError.value =
-            'Пожалуйста, заполните имя, телефон, дату, время и количество гостей.';
-        return;
-    }
+    errors.value = {};
+    ['name', 'phone', 'email', 'booking_date', 'start_time', 'end_time', 'guests_count'].forEach(validateField);
 
-    if (form.booking_date < today) {
-        submitError.value = 'Нельзя выбрать прошедшую дату.';
-        return;
-    }
-
-    if (form.start_time >= form.end_time) {
-        submitError.value = 'Время окончания должно быть позже времени начала.';
-        return;
-    }
-
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-        submitError.value = 'Проверьте правильность введённого email.';
+    if (Object.keys(errors.value).length) {
+        submitError.value = 'Исправьте ошибки в форме перед отправкой.';
         return;
     }
 
@@ -379,7 +434,8 @@ async function handleSubmit() {
         hall_id: form.hall_id ? Number(form.hall_id) : null,
         name: form.name.trim(),
         phone: form.phone.trim(),
-        email: form.email.trim() || null
+        email: form.email.trim() || null,
+        comment: form.comment.trim() || null
     };
 
     isSending.value = true;

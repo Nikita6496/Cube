@@ -62,8 +62,9 @@ CREATE TABLE bookings (
     guests_count INT NOT NULL,
     event_type VARCHAR(100),
     interests TEXT,
-    status ENUM('new','confirmed','cancelled','completed') NOT NULL DEFAULT 'new',
+    status ENUM('new','in_progress','accepted','rejected','completed') NOT NULL DEFAULT 'new',
     comment TEXT,
+    admin_comment TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_bookings_client FOREIGN KEY (client_id) REFERENCES clients(id)

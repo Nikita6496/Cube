@@ -144,6 +144,22 @@ export const api = {
         });
     },
 
+    put(url, body, options = {}) {
+        return request(url, {
+            ...options,
+            method: 'PUT',
+            body
+        });
+    },
+
+    patch(url, body, options = {}) {
+        return request(url, {
+            ...options,
+            method: 'PATCH',
+            body
+        });
+    },
+
     delete(url, options = {}) {
         return request(url, {
             ...options,
