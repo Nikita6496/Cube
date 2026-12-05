@@ -1,3 +1,4 @@
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
 const TOKEN_KEY = 'cube_token';
@@ -53,15 +54,57 @@ export class ApiError extends Error {
     }
 }
 
+// Добавление параметров к URL запроса.
+function appendQueryParams(url, params) {
+    if (!params) {
+        return url;
+    }
+
+    const searchParams = new URLSearchParams();
+
+    if (params instanceof URLSearchParams) {
+        params.forEach((value, key) => {
+            searchParams.append(key, value);
+        });
+    } else {
+        Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined && value !== null) {
+                searchParams.set(key, String(value));
+            }
+        });
+    }
+
+    const queryString = searchParams.toString();
+
+    if (!queryString) {
+        return url;
+    }
+
+    const hashIndex = url.indexOf('#');
+    const baseUrl = hashIndex === -1
+        ? url
+        : url.slice(0, hashIndex);
+    const hash = hashIndex === -1
+        ? ''
+        : url.slice(hashIndex);
+
+    const separator = baseUrl.includes('?') ? '&' : '?';
+
+    return `${baseUrl}${separator}${queryString}${hash}`;
+}
+
 async function request(url, options = {}) {
-    const headers = new Headers(options.headers || {});
+    // Отделяем параметры URL от стандартных параметров fetch.
+    const { params, ...fetchOptions } = options;
+
+    const headers = new Headers(fetchOptions.headers || {});
     const token = tokenStorage.getToken();
 
     if (token) {
         headers.set('Authorization', `Bearer ${token}`);
     }
 
-    let body = options.body;
+    let body = fetchOptions.body;
 
     if (
         body &&
@@ -74,9 +117,14 @@ async function request(url, options = {}) {
 
     let response;
 
+    const requestUrl = appendQueryParams(
+        `${API_BASE_URL}${url}`,
+        params
+    );
+
     try {
-        response = await fetch(`${API_BASE_URL}${url}`, {
-            ...options,
+        response = await fetch(requestUrl, {
+            ...fetchOptions,
             headers,
             body
         });
@@ -104,8 +152,6 @@ async function request(url, options = {}) {
             (typeof data === 'string' && data) ||
             `Ошибка сервера: ${response.status}`;
 
-        // Backend возвращает 403 и при недействительном токене,
-        // и при недостатке прав. Различаем эти случаи по сообщению.
         const invalidToken =
             response.status === 403 &&
             message.toLowerCase().includes('невалидный токен');

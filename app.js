@@ -65,12 +65,6 @@ function parsePositiveId(value) {
 // ==========================================
 // ВИТРИНА
 // ==========================================
-app.get("/entertainments", (req, res) => {
-    db.query("SELECT * FROM entertainments ORDER BY id", (err, results) => {
-        if (err) return res.status(500).json({ message: "Ошибка сервера" });
-        res.json(results);
-    });
-});
 
 app.get("/halls", (req, res) => {
     db.query("SELECT * FROM halls WHERE is_active = 1 ORDER BY id", (err, results) => {
@@ -468,25 +462,221 @@ app.delete("/api/admin/halls/:id", authenticateToken, authorizeRoles("admin", "m
     });
 });
 
-// ДОБАВЛЕН недостающий GET-маршрут для развлечений
+// Получение развлечений с поиском, фильтрацией и сортировкой.
+app.get("/entertainments", (req, res) => {
+    const search = typeof req.query.search === "string"
+        ? req.query.search.trim()
+        : "";
+
+    const category = typeof req.query.category === "string"
+        ? req.query.category.trim()
+        : "";
+
+    const status = typeof req.query.status === "string"
+        ? req.query.status
+        : "all";
+
+    const sortBy = typeof req.query.sortBy === "string"
+        ? req.query.sortBy
+        : "name";
+
+    const sortOrder = typeof req.query.sortOrder === "string"
+        ? req.query.sortOrder.toLowerCase()
+        : "asc";
+
+    // Проверяем входные параметры.
+    if (search.length > 100 || category.length > 100) {
+        return res.status(400).json({
+            message: "Слишком длинный поисковый запрос или название категории."
+        });
+    }
+
+    if (!["all", "active", "inactive"].includes(status)) {
+        return res.status(400).json({
+            message: "Некорректный параметр статуса."
+        });
+    }
+
+    const allowedSortColumns = {
+        name: "name",
+        price: "price",
+        quantity: "units_available"
+    };
+
+    if (!Object.hasOwn(allowedSortColumns, sortBy)) {
+        return res.status(400).json({
+            message: "Некорректный параметр сортировки."
+        });
+    }
+
+    if (!["asc", "desc"].includes(sortOrder)) {
+        return res.status(400).json({
+            message: "Некорректное направление сортировки."
+        });
+    }
+
+    // Формируем SQL-запрос.
+    let sql = "SELECT * FROM entertainments WHERE 1 = 1";
+    const params = [];
+
+    // Поиск по названию.
+    if (search) {
+        sql += " AND name LIKE ?";
+        params.push(`%${search}%`);
+    }
+
+    // Фильтр по категории.
+    if (category && category !== "Все") {
+        sql += " AND category = ?";
+        params.push(category);
+    }
+
+    // Фильтр по активности.
+    if (status === "active") {
+        sql += " AND is_active = 1";
+    } else if (status === "inactive") {
+        sql += " AND is_active = 0";
+    }
+
+    // Сортировка по разрешённому полю и направлению.
+    const sortColumn = allowedSortColumns[sortBy];
+    const direction = sortOrder === "desc" ? "DESC" : "ASC";
+
+    sql += ` ORDER BY ${sortColumn} ${direction}, id ASC`;
+
+    db.query(sql, params, (err, results) => {
+        if (err) {
+            console.error("Ошибка получения развлечений:", err);
+            return res.status(500).json({
+                message: "Не удалось загрузить развлечения."
+            });
+        }
+
+        res.json(results);
+    });
+});
+
+// Получение списка развлечений для админ-панели.
 app.get("/api/admin/entertainments", authenticateToken, authorizeRoles("admin", "manager"), (req, res) => {
     db.query("SELECT * FROM entertainments ORDER BY id", (err, results) => {
-        if (err) return res.status(500).json({ message: "Ошибка сервера" });
+        if (err) {
+            console.error("Ошибка получения развлечений для админки:", err);
+            return res.status(500).json({
+                message: "Не удалось загрузить развлечения."
+            });
+        }
+
         res.json(results);
     });
 });
 
 app.post("/api/admin/entertainments", authenticateToken, authorizeRoles("admin", "manager"), (req, res) => {
-    const { name, slug, category, description, price, image_url } = req.body;
+    const body = req.body || {};
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+    const category = typeof body.category === "string" ? body.category.trim() : "";
+    const description = typeof body.description === "string" ? body.description.trim() : "";
+    const imageUrl = typeof body.image_url === "string" ? body.image_url.trim() : "";
+    const price = body.price === undefined || body.price === "" ? 0 : Number(body.price);
+    const unitsAvailable = body.units_available === undefined || body.units_available === ""
+        ? 0
+        : Number(body.units_available);
+
+    const errors = {};
+    if (name.length < 2 || name.length > 100) {
+        errors.name = "Название должно содержать от 2 до 100 символов.";
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100) {
+        errors.slug = "Slug должен содержать латинские буквы, цифры и дефисы.";
+    }
+    if (!category || category.length > 50) {
+        errors.category = "Укажите категорию длиной не более 50 символов.";
+    }
+    if (!Number.isFinite(price) || price < 0 || price > 99999999.99) {
+        errors.price = "Цена должна быть числом от 0 до 99999999.99.";
+    }
+    if (!Number.isInteger(unitsAvailable) || unitsAvailable < 0 || unitsAvailable > 100000) {
+        errors.units_available = "Количество должно быть целым числом от 0 до 100000.";
+    }
+    if (description.length > 5000) {
+        errors.description = "Описание не должно превышать 5000 символов.";
+    }
+    if (imageUrl.length > 255) {
+        errors.image_url = "Путь к изображению не должен превышать 255 символов.";
+    }
+
+    if (Object.keys(errors).length) {
+        return res.status(400).json({
+            message: "Проверьте данные развлечения.",
+            errors
+        });
+    }
+
+    const sql = `INSERT INTO entertainments
+        (name, slug, category, description, price, units_available, image_url)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`;
+
+    db.query(sql, [
+        name,
+        slug,
+        category,
+        description || null,
+        price,
+        unitsAvailable,
+        imageUrl || "images/hero-bg.jpg"
+    ], (err, result) => {
+        if (err) {
+            if (err.code === "ER_DUP_ENTRY") {
+                return res.status(409).json({ message: "Развлечение с таким slug уже существует." });
+            }
+            console.error("Ошибка добавления развлечения:", err);
+            return res.status(500).json({ message: "Не удалось добавить развлечение." });
+        }
+        res.status(201).json({
+            message: "Развлечение добавлено.",
+            id: result.insertId,
+            units_available: unitsAvailable
+        });
+    });
+});
+
+// Изменение количества доступных единиц развлечения.
+app.patch("/api/admin/entertainments/:id/quantity", authenticateToken, authorizeRoles("admin", "manager"), (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    const rawQuantity = req.body?.units_available;
+    const quantity = rawQuantity === "" || rawQuantity === null || rawQuantity === undefined
+        ? NaN
+        : Number(rawQuantity);
+
+    if (!id) {
+        return res.status(400).json({ message: "Некорректный ID развлечения." });
+    }
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+        return res.status(400).json({ message: "Количество должно быть целым числом от 0 до 100000." });
+    }
+
     db.query(
-        "INSERT INTO entertainments (name, slug, category, description, price, image_url) VALUES (?, ?, ?, ?, ?, ?)",
-        [name, slug, category, description || "", price || 0, image_url || "images/hero-bg.jpg"],
+        "UPDATE entertainments SET units_available = ? WHERE id = ?",
+        [quantity, id],
         (err, result) => {
             if (err) {
-                if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: "Развлечение с таким slug уже существует" });
-                return res.status(500).json({ message: "Ошибка сервера" });
+                console.error("Ошибка изменения количества развлечения:", err);
+                return res.status(500).json({ message: "Не удалось изменить количество развлечения." });
             }
-            res.status(201).json({ message: "Развлечение добавлено" });
+
+            if (!result.affectedRows) {
+                return db.query("SELECT id FROM entertainments WHERE id = ? LIMIT 1", [id], (checkErr, rows) => {
+                    if (checkErr) {
+                        return res.status(500).json({ message: "Не удалось проверить развлечение." });
+                    }
+                    if (!rows.length) {
+                        return res.status(404).json({ message: "Развлечение не найдено." });
+                    }
+                    res.json({ message: "Количество обновлено.", units_available: quantity });
+                });
+            }
+
+            res.json({ message: "Количество обновлено.", units_available: quantity });
         }
     );
 });

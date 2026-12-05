@@ -1,7 +1,8 @@
+
 <template>
     <div class="catalog__results">
         <p class="catalog__results-count">
-            Показано: <strong>{{ processedItems.length }}</strong> из {{ items.length }}
+            Показано: <strong>{{ processedItems.length }}</strong>
         </p>
 
         <div class="catalog__grid">
@@ -14,7 +15,10 @@
                 @toggle-favorite="$emit('toggle-favorite', $event)"
             />
 
-            <p v-if="processedItems.length === 0" class="catalog__grid-state">
+            <p
+                v-if="processedItems.length === 0"
+                class="catalog__grid-state"
+            >
                 {{ emptyMessage }}
             </p>
         </div>
@@ -26,61 +30,72 @@ import { computed, watch } from 'vue';
 import EntertainmentCard from './EntertainmentCard.vue';
 
 const props = defineProps({
-    items: { type: Array, required: true },
-    category: { type: String, default: 'Все' },
-    status: { type: String, default: 'all' },
-    sortBy: { type: String, default: 'name' },
-    search: { type: String, default: '' },
-    favoriteIds: { type: Array, default: () => [] }
+    items: {
+        type: Array,
+        required: true
+    },
+    sortBy: {
+        type: String,
+        default: 'name'
+    },
+    sortOrder: {
+        type: String,
+        default: 'asc'
+    },
+    search: {
+        type: String,
+        default: ''
+    },
+    favoriteIds: {
+        type: Array,
+        default: () => []
+    }
 });
 
-const emit = defineEmits(['select', 'toggle-favorite', 'visible-count-change']);
+const emit = defineEmits([
+    'select',
+    'toggle-favorite',
+    'visible-count-change'
+]);
 
-// API может вернуть ID числом, а localStorage хранит его строкой.
-// Сравниваем в одном формате, чтобы сердечки не сбрасывались из-за типа ID.
+// Сравниваем ID в строковом формате,
+// так как API может возвращать число, а localStorage хранит строку.
 function isFavorite(itemId) {
-    return props.favoriteIds.some((id) => String(id) === String(itemId));
+    return props.favoriteIds.some(
+        (id) => String(id) === String(itemId)
+    );
 }
 
 const processedItems = computed(() => {
-    const normalizedSearch = props.search.trim().toLocaleLowerCase('ru');
+    const result = [...props.items];
 
-    const filtered = props.items.filter((item) => {
-        const matchesCategory =
-            props.category === 'Все' || item.category === props.category;
-
-        const matchesStatus =
-            props.status === 'all' ||
-            (props.status === 'active' && item.isActive) ||
-            (props.status === 'inactive' && !item.isActive);
-
-        const matchesSearch = String(item.title || '')
-            .toLocaleLowerCase('ru')
-            .includes(normalizedSearch);
-
-        return matchesCategory && matchesStatus && matchesSearch;
-    });
-
-    return filtered.sort((a, b) => {
-        if (props.sortBy === 'favorite') {
+    // Сортировка по избранному остаётся клиентской,
+    // так как информация об избранном хранится в браузере.
+    if (props.sortBy === 'favorite') {
+        result.sort((a, b) => {
             const aIsFavorite = isFavorite(a.id);
             const bIsFavorite = isFavorite(b.id);
 
             if (aIsFavorite !== bIsFavorite) {
-                return Number(bIsFavorite) - Number(aIsFavorite);
+                const favoriteDifference =
+                    Number(bIsFavorite) - Number(aIsFavorite);
+
+                return props.sortOrder === 'desc'
+                    ? -favoriteDifference
+                    : favoriteDifference;
             }
 
-            return String(a.title).localeCompare(String(b.title), 'ru');
-        }
+            const titleDifference = String(a.title || '')
+                .localeCompare(String(b.title || ''), 'ru');
 
-        if (props.sortBy === 'price') {
-            return Number(a.price) - Number(b.price);
-        }
-        if (props.sortBy === 'quantity') {
-            return Number(b.quantityAvailable ?? 0) - Number(a.quantityAvailable ?? 0);
-        }
-        return String(a.title).localeCompare(String(b.title), 'ru');
-    });
+            return props.sortOrder === 'desc'
+                ? -titleDifference
+                : titleDifference;
+        });
+    }
+
+    // Остальные виды сортировки уже обработаны сервером.
+    return result;
 });
 
 const emptyMessage = computed(() => {
@@ -89,9 +104,12 @@ const emptyMessage = computed(() => {
         : 'По выбранным условиям ничего не найдено.';
 });
 
+// Передаём в Catalog.vue количество отображаемых карточек.
 watch(
     () => processedItems.value.length,
-    (count) => emit('visible-count-change', count),
+    (count) => {
+        emit('visible-count-change', count);
+    },
     { immediate: true }
 );
 </script>

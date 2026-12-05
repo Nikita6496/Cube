@@ -48,6 +48,12 @@ const adminService = {
         return api.post('/api/admin/entertainments', data);
     },
 
+    updateEntertainmentQuantity(id, unitsAvailable) {
+        return api.patch(`/api/admin/entertainments/${id}/quantity`, {
+            units_available: unitsAvailable
+        });
+    },
+
     deleteEntertainment(id) {
         return api.delete(`/api/admin/entertainments/${id}`);
     },
